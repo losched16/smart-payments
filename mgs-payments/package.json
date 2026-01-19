@@ -1,0 +1,34 @@
+{
+  "name": "smart-payments",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Complete billing system for schools with Stripe Connect and GHL integration",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "stripe",
+    "payments",
+    "gohighlevel",
+    "billing",
+    "schools"
+  ],
+  "author": "Your Agency",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "stripe": "^14.10.0",
+    "axios": "^1.6.2",
+    "dotenv": "^16.3.1",
+    "pg": "^8.11.3",
+    "body-parser": "^1.20.2",
+    "cors": "^2.8.5",
+    "jsonwebtoken": "^9.0.2",
+    "uuid": "^9.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

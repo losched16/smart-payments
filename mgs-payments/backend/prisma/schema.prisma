@@ -1,0 +1,554 @@
+// Smart Payments - Database Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// SCHOOLS (GHL Locations/Subaccounts)
+// ============================================
+model School {
+  id                    String   @id @default(cuid())
+  ghlLocationId         String   @unique
+  name                  String
+  email                 String?
+  phone                 String?
+  
+  // Branding
+  logoUrl               String?
+  primaryColor          String   @default("#6D5DF3")
+  
+  // Stripe Connect
+  stripeAccountId       String?  @unique
+  stripeOnboardingComplete Boolean @default(false)
+  
+  // Settings
+  cardSurchargePercent  Float    @default(3.0)
+  
+  // Late Fee Settings
+  lateFeeEnabled        Boolean  @default(false)
+  lateFeeGraceDays      Int      @default(7)
+  lateFeeType           LateFeeType @default(FIXED)
+  lateFeeAmount         Int      @default(2500)
+  lateFeeMaxAmount      Int?
+  lateFeeAddToNext      Boolean  @default(true)
+  
+  // GHL Custom Field Mappings
+  ghlFieldPaymentStatus   String?
+  ghlFieldBalanceRemaining String?
+  ghlFieldNextPaymentDate String?
+  ghlFieldPaymentsCompleted String?
+  
+  // Confirmation page redirect
+  confirmationRedirectUrl String?
+  
+  isActive              Boolean  @default(true)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  // Relations
+  tuitionPlans          TuitionPlan[]
+  discounts             Discount[]
+  products              Product[]
+  students              Student[]
+  parents               Parent[]
+  payments              Payment[]
+  subscriptions         Subscription[]
+  checkoutLinks         CheckoutLink[]
+  invoices              Invoice[]
+  schoolUsers           SchoolUser[]
+}
+
+enum LateFeeType {
+  FIXED
+  PERCENTAGE
+}
+
+// ============================================
+// SCHOOL USERS (for auto-login tracking)
+// ============================================
+model SchoolUser {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  school                School   @relation(fields: [schoolId], references: [id])
+  
+  ghlUserId             String?
+  email                 String
+  name                  String?
+  role                  String   @default("admin")
+  
+  lastLoginAt           DateTime?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@unique([schoolId, email])
+}
+
+// ============================================
+// TUITION PLANS
+// ============================================
+model TuitionPlan {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  school                School   @relation(fields: [schoolId], references: [id])
+  
+  name                  String
+  description           String?
+  
+  planType              PlanType @default(MONTHLY)
+  totalAmount           Int
+  numberOfPayments      Int
+  monthsBetweenPayments Int      @default(1)
+  
+  requiresDeposit       Boolean  @default(false)
+  depositAmount         Int?
+  
+  isActive              Boolean  @default(true)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  subscriptions         Subscription[]
+  checkoutLinks         CheckoutLink[]
+}
+
+enum PlanType {
+  PAY_IN_FULL
+  MONTHLY
+  TWO_PAY
+  CUSTOM
+}
+
+// ============================================
+// DISCOUNTS
+// ============================================
+model Discount {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  school                School   @relation(fields: [schoolId], references: [id])
+  
+  name                  String
+  description           String?
+  code                  String?
+  
+  discountType          DiscountType
+  percentOff            Float?
+  amountOff             Int?
+  
+  maxUses               Int?
+  usesCount             Int      @default(0)
+  maxUsesPerContact     Int?
+  
+  validFrom             DateTime?
+  validUntil            DateTime?
+  
+  appliesToTuition      Boolean  @default(true)
+  appliesToProducts     Boolean  @default(false)
+  
+  isActive              Boolean  @default(true)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  appliedDiscounts      AppliedDiscount[]
+  
+  @@unique([schoolId, code])
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED_AMOUNT
+}
+
+// ============================================
+// PRODUCTS (Non-tuition items)
+// ============================================
+model Product {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  school                School   @relation(fields: [schoolId], references: [id])
+  
+  name                  String
+  description           String?
+  category              ProductCategory @default(OTHER)
+  
+  amount                Int
+  allowCustomAmount     Boolean  @default(false)
+  minAmount             Int?
+  maxAmount             Int?
+  
+  allowQuantity         Boolean  @default(false)
+  maxQuantityPerOrder   Int?
+  
+  isRecurring           Boolean  @default(false)
+  recurringInterval     String?
+  
+  chargeSetupFee        Boolean  @default(false)
+  
+  availableFrom         DateTime?
+  availableUntil        DateTime?
+  
+  isActive              Boolean  @default(true)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  payments              Payment[]
+  checkoutLinks         CheckoutLink[]
+}
+
+enum ProductCategory {
+  EVENT_TICKET
+  DONATION
+  FEE
+  MERCHANDISE
+  OTHER
+}
+
+// ============================================
+// PARENTS (GHL Contacts)
+// ============================================
+model Parent {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  school                School   @relation(fields: [schoolId], references: [id])
+  
+  ghlContactId          String?
+  
+  email                 String
+  firstName             String
+  lastName              String
+  phone                 String?
+  
+  stripeCustomerId      String?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  students              Student[]
+  payments              Payment[]
+  subscriptions         Subscription[]
+  checkoutLinks         CheckoutLink[]
+  invoices              Invoice[]
+  
+  @@unique([schoolId, email])
+  @@unique([schoolId, ghlContactId])
+}
+
+// ============================================
+// STUDENTS
+// ============================================
+model Student {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  school                School   @relation(fields: [schoolId], references: [id])
+  
+  parentId              String
+  parent                Parent   @relation(fields: [parentId], references: [id])
+  
+  ghlContactId          String?
+  
+  firstName             String
+  lastName              String
+  grade                 String?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  subscriptions         Subscription[]
+  checkoutLinks         CheckoutLink[]
+  appliedDiscounts      AppliedDiscount[]
+  invoices              Invoice[]
+}
+
+// ============================================
+// SUBSCRIPTIONS (Payment Plans)
+// ============================================
+model Subscription {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  school                School   @relation(fields: [schoolId], references: [id])
+  
+  parentId              String
+  parent                Parent   @relation(fields: [parentId], references: [id])
+  
+  studentId             String
+  student               Student  @relation(fields: [studentId], references: [id])
+  
+  tuitionPlanId         String
+  tuitionPlan           TuitionPlan @relation(fields: [tuitionPlanId], references: [id])
+  
+  stripeSubscriptionId  String?  @unique
+  stripePriceId         String?
+  
+  paymentMethod         PaymentMethod
+  totalPayments         Int
+  paymentsCompleted     Int      @default(0)
+  amountPerPayment      Int
+  
+  originalTotalAmount   Int
+  originalAmountPerPayment Int
+  
+  customFirstPayment    Int?
+  
+  creditBalance         Int      @default(0)
+  
+  status                SubscriptionStatus @default(ACTIVE)
+  
+  pausedAt              DateTime?
+  pauseUntil            DateTime?
+  
+  setupFeeChargeId      String?
+  setupFeePaid          Boolean  @default(false)
+  
+  nextPaymentDate       DateTime?
+  lastPaymentDate       DateTime?
+  
+  hasLateFee            Boolean  @default(false)
+  lateFeeAmount         Int      @default(0)
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  payments              Payment[]
+  appliedDiscounts      AppliedDiscount[]
+  
+  @@index([studentId, status])
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+  PENDING
+}
+
+enum PaymentMethod {
+  CARD
+  ACH
+  CHECK
+  CASH
+  WIRE
+  OTHER
+}
+
+// ============================================
+// APPLIED DISCOUNTS
+// ============================================
+model AppliedDiscount {
+  id                    String   @id @default(cuid())
+  
+  discountId            String
+  discount              Discount @relation(fields: [discountId], references: [id])
+  
+  subscriptionId        String?
+  subscription          Subscription? @relation(fields: [subscriptionId], references: [id])
+  
+  studentId             String?
+  student               Student? @relation(fields: [studentId], references: [id])
+  
+  amountSaved           Int
+  
+  createdAt             DateTime @default(now())
+}
+
+// ============================================
+// CHECKOUT LINKS
+// ============================================
+model CheckoutLink {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  school                School   @relation(fields: [schoolId], references: [id])
+  
+  token                 String   @unique
+  
+  parentId              String?
+  parent                Parent?  @relation(fields: [parentId], references: [id])
+  
+  studentId             String?
+  student               Student? @relation(fields: [studentId], references: [id])
+  
+  tuitionPlanId         String?
+  tuitionPlan           TuitionPlan? @relation(fields: [tuitionPlanId], references: [id])
+  
+  productId             String?
+  product               Product? @relation(fields: [productId], references: [id])
+  
+  invoiceId             String?
+  invoice               Invoice? @relation(fields: [invoiceId], references: [id])
+  
+  amount                Int
+  description           String
+  quantity              Int      @default(1)
+  
+  allowPaymentPlanChoice Boolean @default(true)
+  
+  metadata              String?
+  
+  expiresAt             DateTime?
+  usedAt                DateTime?
+  
+  createdAt             DateTime @default(now())
+  
+  payments              Payment[]
+}
+
+// ============================================
+// INVOICES
+// ============================================
+model Invoice {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  school                School   @relation(fields: [schoolId], references: [id])
+  
+  parentId              String
+  parent                Parent   @relation(fields: [parentId], references: [id])
+  
+  studentId             String?
+  student               Student? @relation(fields: [studentId], references: [id])
+  
+  invoiceNumber         String
+  
+  status                InvoiceStatus @default(DRAFT)
+  
+  totalAmount           Int
+  paidAmount            Int      @default(0)
+  
+  dueDate               DateTime?
+  sentAt                DateTime?
+  paidAt                DateTime?
+  
+  notes                 String?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  items                 InvoiceItem[]
+  payments              Payment[]
+  checkoutLinks         CheckoutLink[]
+  
+  @@unique([schoolId, invoiceNumber])
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  VIEWED
+  PAID
+  PARTIALLY_PAID
+  OVERDUE
+  CANCELLED
+}
+
+// ============================================
+// INVOICE ITEMS
+// ============================================
+model InvoiceItem {
+  id                    String   @id @default(cuid())
+  invoiceId             String
+  invoice               Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  
+  description           String
+  quantity              Int      @default(1)
+  unitAmount            Int
+  totalAmount           Int
+  
+  createdAt             DateTime @default(now())
+}
+
+// ============================================
+// PAYMENTS
+// ============================================
+model Payment {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  school                School   @relation(fields: [schoolId], references: [id])
+  
+  parentId              String
+  parent                Parent   @relation(fields: [parentId], references: [id])
+  
+  subscriptionId        String?
+  subscription          Subscription? @relation(fields: [subscriptionId], references: [id])
+  
+  checkoutLinkId        String?
+  checkoutLink          CheckoutLink? @relation(fields: [checkoutLinkId], references: [id])
+  
+  productId             String?
+  product               Product? @relation(fields: [productId], references: [id])
+  
+  invoiceId             String?
+  invoice               Invoice? @relation(fields: [invoiceId], references: [id])
+  
+  stripePaymentIntentId String?  @unique
+  stripeChargeId        String?
+  
+  baseAmount            Int
+  surchargeAmount       Int      @default(0)
+  lateFeeAmount         Int      @default(0)
+  totalAmount           Int
+  
+  quantity              Int      @default(1)
+  
+  paymentMethod         PaymentMethod
+  description           String
+  paymentNumber         Int?
+  
+  status                PaymentStatus @default(PENDING)
+  
+  isSetupFee            Boolean  @default(false)
+  isLateFee             Boolean  @default(false)
+  isManual              Boolean  @default(false)
+  isAdjustment          Boolean  @default(false)
+  
+  referenceNumber       String?
+  notes                 String?
+  
+  refundedAmount        Int      @default(0)
+  refundReason          String?
+  stripeRefundId        String?
+  
+  ghlSynced             Boolean  @default(false)
+  ghlPaymentId          String?
+  
+  receiptUrl            String?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  @@index([schoolId, parentId])
+  @@index([stripePaymentIntentId])
+  @@index([status])
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+  CANCELLED
+}
+
+// ============================================
+// AGENCY SETTINGS
+// ============================================
+model AgencySettings {
+  id                    String   @id @default("default")
+  
+  setupFeeAmount        Int      @default(2500)
+  setupFeeDescription   String   @default("Tuition Plan Setup Fee")
+  
+  stripeAccountId       String?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
